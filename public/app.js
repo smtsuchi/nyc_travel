@@ -668,12 +668,21 @@ function showCard(x, i) {
    <div class="tx"><b><i>${i + 1}</i>${esc(s.name)}</b><p>${esc(s.sub)}</p>${s.tip ? `<div class="g"><small>GOOD TO KNOW</small>${esc(s.tip)}</div>` : ''}</div>`;
   c.classList.add('on');
 }
+// During playback the route is drawn over the buildings, and the buildings go
+// see-through, so the line stays visible in the street canyons.
+const ROUTE_LAYERS = ['glow', 'ride', 'walkl', 'trailg', 'trail'];
+function routeOnTop(on) {
+  if (!map || !map.getLayer('bld')) return;
+  for (const id of ROUTE_LAYERS) if (map.getLayer(id)) on ? map.moveLayer(id) : map.moveLayer(id, 'bld');
+  if (on && map.getLayer('hood')) map.moveLayer('hood');
+  map.setPaintProperty('bld', 'fill-extrusion-opacity', on ? .6 : S.style === 'real' ? .94 : .93);
+}
 function startRecord() {
-  document.body.classList.add('rec'); recOverlay(); map.resize(); snow.start();
+  document.body.classList.add('rec'); recOverlay(); map.resize(); snow.start(); routeOnTop(true);
   const sc = S.sched[S.day]; if (sc.length) map.jumpTo({ center: [sc[0].s.lng, sc[0].s.lat], zoom: 14.2, pitch: 60, bearing: 29 });
   PB.armed = true;
 }
-function stopRecord() { stopPlay(); document.body.classList.remove('rec', 'r916', 'clean'); setTimeout(() => { map.resize(); drawDay(true); }, 50); snow.stop(); }
+function stopRecord() { stopPlay(); routeOnTop(false); document.body.classList.remove('rec', 'r916', 'clean'); setTimeout(() => { map.resize(); drawDay(true); }, 50); snow.stop(); }
 function stopPlay() { map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); PB.on = false; cancelAnimationFrame(PB.raf); $('#rPlay').textContent = 'Play'; map.getSource('trail').setData(fc([])); markers.forEach(m => m.getElement().style.display = ''); }
 function play() {
   if (PB.on) { stopPlay(); return; }
