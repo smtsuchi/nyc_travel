@@ -1,9 +1,9 @@
 {
 /* ================= state ================= */
 const DAYS = [
-  { date: 'Sunday, December 20', short: 'Sun 20', title: 'Midtown lights', d: 20 },
-  { date: 'Monday, December 21', short: 'Mon 21', title: 'Harbor, bridge & Brooklyn lights', d: 21 },
-  { date: 'Tuesday, December 22', short: 'Tue 22', title: 'Central Park to the train home', d: 22 },
+  { date: 'Sunday, December 20', short: 'Sun 20', title: 'Brooklyn, Midtown, Queens and the big Christmas sights', d: 20 },
+  { date: 'Monday, December 21', short: 'Mon 21', title: 'Tram, harbor, downtown, the Village and Dyker Heights', d: 21 },
+  { date: 'Tuesday, December 22', short: 'Tue 22', title: 'Central Park, the Bronx, and the Empire State Building at dusk', d: 22 },
 ];
 const S = { stops: [], photos: [], ideas: [], day: 0, sel: null, sched: [[], [], []], mode: 'local', db: null, assets: null, sample: null, titles: DAYS.map(d => d.title) };
 let map, R, BASE, SUB;
@@ -38,8 +38,8 @@ const icon = (k, cls = 'ico') => `<svg class="${cls}" viewBox="0 0 24 24" fill="
 const KINDS = ['landmark', 'market', 'tree', 'lights', 'food', 'view', 'park', 'ferry', 'hotel', 'train', 'rest'];
 
 /* ================= loading ================= */
-async function getJSON(url, part, of) {
-  const res = await fetch(url); if (!res.ok) throw new Error(url + ' ' + res.status);
+async function getJSON(url, part, of, opts) {
+  const res = await fetch(url, opts); if (!res.ok) throw new Error(url + ' ' + res.status);
   const rd = res.body && res.body.getReader ? res.body.getReader() : null;
   if (!rd) return res.json();
   const chunks = []; let n = 0;
@@ -783,7 +783,7 @@ addEventListener('keydown', e => {
   try {
     BASE = await getJSON('data/base-core.json', 'the map', 0);
     SUB = await getJSON('data/subway.json', 'the subway schedule', .05);
-    const plan = await getJSON('data/plan.json', 'your plan', .25);
+    const plan = await getJSON('data/plan.json', 'your plan', .25, { cache: 'no-cache' }); // edited often: always revalidate
     S.ideas = plan.ideas; S.seedPlan = plan.stops;
     R = new TripRouter(SUB, BASE);
     const online = await connect();
