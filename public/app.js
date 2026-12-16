@@ -728,7 +728,9 @@ const snow = {
   on: false, flakes: [],
   start() { if (matchMedia('(prefers-reduced-motion: reduce)').matches || $('#rSnow').getAttribute('aria-pressed') !== 'true') return; this.on = true; const c = $('#snow'); const ctx = c.getContext('2d');
     const loop = () => { if (!this.on) { ctx.clearRect(0, 0, c.width, c.height); return; }
-      const w = c.width = c.clientWidth * devicePixelRatio, h = c.height = c.clientHeight * devicePixelRatio;
+      // size from the parent, never from the canvas's own box (which follows its width attribute)
+      const box = c.parentElement, w = Math.round(box.clientWidth * devicePixelRatio), h = Math.round(box.clientHeight * devicePixelRatio);
+      if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } else ctx.clearRect(0, 0, w, h);
       if (this.flakes.length < 140) this.flakes.push({ x: Math.random() * w, y: -10, r: (Math.random() * 2 + .6) * devicePixelRatio, v: Math.random() * .8 + .4, s: Math.random() * 6 });
       ctx.fillStyle = 'rgba(255,255,255,.8)';
       for (const f of this.flakes) { f.y += f.v * devicePixelRatio; f.s += .01; f.x += Math.sin(f.s) * .3; if (f.y > h) { f.y = -5; f.x = Math.random() * w; } ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 7); ctx.fill(); }
