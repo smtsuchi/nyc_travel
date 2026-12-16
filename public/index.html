@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NYC at Christmas</title>
+<meta name="claude:search" content="An interactive three-day New York City Christmas trip planner with a dark 3D night map of Manhattan, a numbered stop-by-stop itinerary and subway, walking and ferry routes drawn in line colours. People add or reorder stops, recalculate routes, pin their own photos to each stop and play the day back as a flyover for screen recording, like a travel reel or a route-animation video.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.min.css" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b0d1b;--panel:#13162a;--panel2:#1a1e37;--line:#272b48;--ink:#eef0ff;--muted:#9ba1c6;--gold:#ffc94d;--gold2:#ffb020;--red:#e3262f;--green:#2fbf71;--r:14px;--hd:'Sora',system-ui,sans-serif}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.btn{display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--panel2);font-weight:600;font-size:14px;white-space:nowrap}
+.btn:hover{border-color:#3b4170}
+.btn.gold{background:var(--gold);color:#1b1400;border-color:var(--gold)}
+.btn.red{background:var(--red);border-color:var(--red);color:#fff}
+.btn.ghost{background:transparent}
+.btn svg{width:17px;height:17px;flex:none}
+.ico{width:16px;height:16px;flex:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#app{display:grid;grid-template-columns:400px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);height:100vh;height:100dvh}
+header{grid-column:1/-1;display:flex;align-items:center;gap:14px;padding:10px 16px;border-bottom:1px solid var(--line);background:linear-gradient(90deg,#16102a,#0f1226 55%,#1b0d14);flex-wrap:wrap}
+.brand{display:flex;flex-direction:column;line-height:1.05;margin-right:6px}
+.brand b{font:800 22px/1.05 var(--hd);letter-spacing:-.01em}
+.brand b span{color:var(--gold)}
+.brand small{color:var(--muted);font-size:12.5px;margin-top:3px}
+.days{display:flex;gap:6px;background:#0c0e1d;padding:4px;border-radius:999px;border:1px solid var(--line)}
+.days button{border:0;background:transparent;border-radius:999px;min-height:36px;padding:0 14px;font-weight:600;color:var(--muted);font-size:14px}
+.days button[aria-pressed=true]{background:var(--gold);color:#1b1400}
+.hsp{flex:1}
+.hact{display:flex;gap:8px;flex-wrap:wrap}
+</style>
+<div id="app">
+<header>
+  <div class="brand"><b>NYC at <span>Christmas</span></b><small>Sun Dec 20 to Tue Dec 22 · Virgin Hotels, NoMad</small></div>
+  <nav class="days" id="days" aria-label="Trip days">
+    <button data-d="0" aria-pressed="true">Sun 20</button><button data-d="1" aria-pressed="false">Mon 21</button><button data-d="2" aria-pressed="false">Tue 22</button>
+  </nav>
+  <div class="hsp"></div>
+  <div class="hact">
+    <button class="btn" id="bAdd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg><span>Add stop</span></button>
+    <button class="btn" id="bPhotos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="15" rx="3"/><circle cx="12" cy="12.5" r="3.5"/><path d="M8 5l1.5-2h5L16 5"/></svg><span>Add photos</span></button>
+    <button class="btn red" id="bPlay"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg><span>Play the day</span></button>
+    <button class="btn ghost" id="bMore" aria-label="Trip settings"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
+  </div>
+</header>
+
+<style>
+aside{border-right:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;min-height:0}
+.sum{padding:14px 16px 12px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,#191433,transparent)}
+.sum h2{font:800 24px/1.1 var(--hd);margin:0 0 4px}
+.sum .when{color:var(--muted);font-size:13px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:12px}
+.stats div{background:#0f1124;border:1px solid var(--line);border-radius:10px;padding:7px 8px}
+.stats b{display:block;font:700 18px/1.1 var(--hd)}
+.stats span{font-size:11.5px;color:var(--muted)}
+#list{overflow:auto;padding:10px 12px 90px;flex:1;scroll-behavior:smooth}
+.stop{position:relative;display:grid;grid-template-columns:34px minmax(0,1fr);gap:10px;padding:10px;border-radius:var(--r);border:1px solid transparent;cursor:pointer}
+.stop:hover{background:#171a31}
+.stop.sel{background:#1b1f3b;border-color:#39407a}
+.num{width:30px;height:30px;border-radius:50%;background:var(--gold);color:#1b1400;font:800 14px/30px var(--hd);text-align:center;box-shadow:0 0 0 4px rgba(255,201,77,.15)}
+.stop.k-hotel .num{background:var(--red);color:#fff;box-shadow:0 0 0 4px rgba(227,38,47,.2)}
+.stop.k-train .num{background:#fff;color:#111}
+.t{font-size:12.5px;color:var(--gold);font-weight:600;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.t .warn{color:#ff7b7b;font-weight:600}
+.t .fix{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:0 7px}
+.nm{font:600 15.5px/1.3 var(--hd);margin:2px 0 1px}
+.sb{color:var(--muted);font-size:13px}
+.gtk{margin-top:7px;background:rgba(227,38,47,.14);border-left:3px solid var(--red);border-radius:6px;padding:5px 8px;font-size:12.5px}
+.gtk i{font-style:normal;font-size:10.5px;font-weight:700;color:#ff8f95;display:block;letter-spacing:.02em}
+.thumbs{display:flex;gap:6px;margin-top:8px;overflow-x:auto}
+.thumbs img{width:54px;height:54px;object-fit:cover;border-radius:9px;flex:none;border:1px solid var(--line)}
+.thumbs button{width:54px;height:54px;border-radius:9px;border:1px dashed #3a4070;background:transparent;color:var(--muted);flex:none;font-size:11px;line-height:1.2}
+.edit{position:absolute;top:8px;right:8px;width:36px;height:36px;border-radius:10px;border:0;background:transparent;color:var(--muted);opacity:.0}
+.stop:hover .edit,.stop.sel .edit,.edit:focus-visible{opacity:1}
+.leg{margin:0 0 0 24px;padding:4px 0 4px 20px;border-left:2px dashed #3a3f6a;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12.5px;color:var(--muted);cursor:pointer}
+.leg:hover{color:var(--ink)}
+.chip{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:2px 8px 2px 3px;background:#0f1124;border:1px solid var(--line);white-space:nowrap}
+.chip.walk{padding-left:7px}
+.chip.alert{padding-left:8px;border-color:#7a2a33;color:#ffb3b8;background:#2a1118}
+.chip.live{padding-left:8px;border-color:#1f6b45;color:#9ff0c4;background:#0d2219}
+.bul{width:20px;height:20px;border-radius:50%;display:inline-grid;place-items:center;font:700 11.5px/1 Inter,sans-serif}
+.empty{padding:30px 12px;color:var(--muted);text-align:center}
+.foot{font-size:11.5px;color:var(--muted);padding:10px 4px}
+@media (max-width:760px){
+  #app{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}
+  header{padding:8px 10px;gap:8px}
+  .brand b{font-size:18px}.brand small{display:none}
+  .hact .btn{padding:0 11px;min-height:40px}.hact .btn span{display:none}
+  .brand{order:1}.hsp{order:2}.hact{order:3}.days{order:4;width:100%;justify-content:space-between}.days button{flex:1}
+  aside{position:fixed;left:0;right:0;bottom:0;height:46vh;z-index:5;border:0;border-top:1px solid var(--line);border-radius:18px 18px 0 0;transition:height .25s}
+  aside.big{height:82vh}
+  .grab{display:block!important}
+}
+.grab{display:none;width:100%;height:22px;border:0;background:transparent}
+.grab::before{content:"";display:block;margin:8px auto 0;width:44px;height:5px;border-radius:9px;background:#3a3f6a}
+</style>
+<aside id="side">
+  <button class="grab" id="grab" aria-label="Expand itinerary"></button>
+  <div class="sum">
+    <h2 id="dTitle">Midtown lights</h2>
+    <div class="when" id="dWhen">Sunday, December 20</div>
+    <div class="stats" id="stats"></div>
+  </div>
+  <div id="list"><div class="empty">Loading the map and subway schedule…</div></div>
+</aside>
+
+<style>
+main{position:relative;min-height:0;background:#070814;overflow:hidden}
+#stage{position:absolute;inset:0;display:grid;place-items:center}
+#frame{position:relative;width:100%;height:100%;overflow:hidden}
+#map{position:absolute;inset:0}
+#load{position:absolute;inset:0;display:grid;place-items:center;z-index:3;background:radial-gradient(circle at 50% 40%,#1a1640,#070814 70%);text-align:center}
+#load b{font:800 34px/1.05 var(--hd);display:block}
+#load b span{color:var(--gold)}
+#load p{color:var(--muted);margin:10px 0 14px}
+.bar{width:220px;height:6px;border-radius:9px;background:#1d2040;overflow:hidden;margin:auto}
+.bar i{display:block;height:100%;width:0;background:var(--gold);transition:width .2s}
+.mapctl{position:absolute;right:12px;top:12px;display:flex;flex-direction:column;gap:8px;z-index:2}
+.mapctl button{width:42px;height:42px;border-radius:12px;border:1px solid var(--line);background:rgba(19,22,42,.9);display:grid;place-items:center}
+.mapctl button[aria-pressed=true]{background:var(--gold);color:#1b1400}
+.mapctl svg{width:19px;height:19px}
+.pin{width:30px;height:30px;border-radius:50% 50% 50% 4px;transform:rotate(-45deg);background:var(--gold);display:grid;place-items:center;box-shadow:0 0 18px rgba(255,201,77,.65),0 2px 6px #000;border:2px solid #fff3cf;cursor:pointer}
+.pin b{transform:rotate(45deg);font:800 12.5px/1 var(--hd);color:#1b1400}
+.pin.hotel{background:var(--red);border-color:#ffc6c9;box-shadow:0 0 18px rgba(227,38,47,.7),0 2px 6px #000}.pin.hotel b{color:#fff}
+.pin.train{background:#fff}
+.pin.sel{transform:rotate(-45deg) scale(1.25)}
+.pin.dim{opacity:.35;box-shadow:none;width:22px;height:22px}
+.pin.dim b{font-size:10px}
+.plab{position:absolute;left:36px;top:3px;white-space:nowrap;font:600 12.5px/1.2 Inter;background:rgba(10,12,26,.85);border:1px solid var(--line);padding:4px 8px;border-radius:8px;pointer-events:none;opacity:0;transition:opacity .15s}
+.mk:hover .plab,.mk.sel .plab{opacity:1}
+.ph{width:40px;height:40px;border-radius:50%;border:2px solid #fff;box-shadow:0 2px 10px #000;overflow:hidden;cursor:pointer;background:#222}
+.ph img{width:100%;height:100%;object-fit:cover;display:block}
+.toast{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);background:#1d2142;border:1px solid #3a4070;padding:10px 16px;border-radius:12px;z-index:9;max-width:90%;font-size:14px;display:none}
+.maplibregl-ctrl-attrib{background:rgba(10,12,26,.7)!important;color:#888!important;font-size:10px}
+.maplibregl-ctrl-attrib a{color:#aaa!important}
+@media (max-width:760px){.mapctl{top:10px;right:10px}}
+</style>
+<main id="main">
+  <div id="stage"><div id="frame">
+    <div id="map"></div>
+    <canvas id="snow" style="position:absolute;inset:0;pointer-events:none;z-index:2"></canvas>
+    <div id="rec"></div>
+  </div></div>
+  <div class="mapctl">
+    <button id="bOverview" aria-label="Show whole day"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    <button id="bStyle" aria-pressed="true" aria-label="Switch between the street map and the built-in city model" title="Street map / city model"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/></svg></button>
+    <button id="b3d" aria-pressed="true" aria-label="Toggle 3D buildings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg></button>
+    <button id="bNet" aria-pressed="true" aria-label="Toggle subway network"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="3" width="12" height="14" rx="3"/><path d="M6 11h12M9 21l2-4M15 21l-2-4"/></svg></button>
+  </div>
+  <div id="load"><div><b>NYC at <span>Christmas</span></b><p id="loadMsg">Loading the city…</p><div class="bar"><i id="loadBar"></i></div></div></div>
+  <div class="toast" id="toast"></div>
+</main>
+</div>
+
+<style>
+/* recording overlay */
+body.rec #app{grid-template-columns:1fr}
+body.rec header,body.rec aside,body.rec .mapctl{display:none}
+body.rec main{grid-column:1/-1;grid-row:1/-1}
+body.rec.r916 #frame{width:auto;height:100%;aspect-ratio:9/16;max-width:100%}
+body.rec.r916 #stage{background:#000}
+#rec{position:absolute;inset:0;pointer-events:none;z-index:4;display:none}
+body.rec #rec{display:block}
+.rtitle{position:absolute;left:5%;top:5%;right:5%;transition:opacity .6s}
+.rtitle small{display:inline-block;background:var(--red);color:#fff;font:700 11px/1 Inter;padding:5px 8px;border-radius:5px;margin-bottom:8px;letter-spacing:.03em}
+.rtitle small+small{background:transparent;color:#ffd6d8;padding-left:4px}
+.rtitle b{display:block;font:800 clamp(28px,5.2vh,52px)/1.02 var(--hd);text-shadow:0 2px 20px rgba(0,0,0,.7)}
+.rtitle b span{color:var(--gold)}
+.rcard{position:absolute;left:50%;top:9%;width:min(64%,330px);transform:translate(-50%,10px) scale(.96);opacity:0;transition:all .45s cubic-bezier(.2,.8,.2,1);background:#121528;border:2px solid var(--gold);border-radius:16px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.6),0 0 40px rgba(255,201,77,.25)}
+.rcard.on{opacity:1;transform:translate(-50%,0) scale(1)}
+.rcard .pic{aspect-ratio:4/5;background:#222 center/cover no-repeat;position:relative;display:grid;place-items:center}
+.rcard .pic small{position:absolute;left:10px;top:10px;background:rgba(0,0,0,.55);color:var(--gold);font:700 9.5px/1 Inter;padding:4px 6px;border-radius:4px;letter-spacing:.04em}
+.rcard .pic svg{width:34%;height:auto;color:rgba(255,255,255,.85)}
+.rcard .tx{padding:10px 12px 12px}
+.rcard .tx b{display:flex;gap:8px;align-items:center;font:700 16px/1.2 var(--hd)}
+.rcard .tx b i{font-style:normal;flex:none;width:22px;height:22px;border-radius:50%;background:var(--gold);color:#1b1400;display:grid;place-items:center;font-size:11px}
+.rcard .tx p{margin:3px 0 8px;color:var(--muted);font-size:12.5px}
+.rcard .tx .g{background:var(--red);border-radius:6px;padding:5px 8px;font-size:12px;font-weight:600}
+.rcard .tx .g small{display:block;font-size:8.5px;opacity:.85;letter-spacing:.06em}
+.rkm{position:absolute;left:5%;bottom:7%;font:800 clamp(26px,4.6vh,44px)/1 var(--hd);text-shadow:0 2px 14px #000}
+.rkm small{display:block;font:600 12px/1.4 Inter;color:var(--gold)}
+.rmode{position:absolute;right:5%;bottom:7%;display:flex;gap:6px;align-items:center;font:600 13px Inter;background:rgba(10,12,26,.75);padding:6px 10px;border-radius:999px;border:1px solid #333a6a}
+.rprog{position:absolute;left:5%;right:5%;bottom:4%;height:4px;background:rgba(255,255,255,.18);border-radius:4px;overflow:hidden}
+.rprog i{display:block;height:100%;width:0;background:var(--gold)}
+.rctl{position:fixed;right:14px;top:14px;z-index:20;display:none;gap:8px;pointer-events:auto}
+body.rec .rctl{display:flex}
+body.rec.clean .rctl{opacity:0}
+body.rec.clean .rctl:hover{opacity:1}
+</style>
+<div class="rctl" id="rctl">
+  <button class="btn" id="rPlay">Play</button>
+  <button class="btn" id="r916" aria-pressed="false">9:16 frame</button>
+  <button class="btn" id="rSnow" aria-pressed="true">Snow</button>
+  <button class="btn" id="rClean" aria-pressed="false">Hide buttons</button>
+  <button class="btn red" id="rExit">Exit</button>
+</div>
+
+<style>
+dialog{border:1px solid #343a68;background:var(--panel);color:var(--ink);border-radius:18px;padding:0;width:min(560px,94vw);max-height:88vh}
+dialog::backdrop{background:rgba(3,4,12,.7)}
+.dh{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.dh h3{margin:0;font:700 18px var(--hd);flex:1}
+.db{padding:14px 16px;overflow:auto;max-height:calc(88vh - 130px)}
+.df{display:flex;gap:8px;justify-content:flex-end;padding:12px 16px;border-top:1px solid var(--line);flex-wrap:wrap}
+label{display:block;font-size:12.5px;color:var(--muted);margin:10px 0 4px}
+input,select,textarea{width:100%;min-height:42px;border-radius:10px;border:1px solid #333a66;background:#0e1022;padding:8px 10px;font-size:16px}
+textarea{min-height:80px;resize:vertical}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.tabs button{border:1px solid var(--line);background:transparent;border-radius:999px;padding:7px 12px;font-weight:600;font-size:13.5px;color:var(--muted)}
+.tabs button[aria-pressed=true]{background:#262b52;color:var(--ink);border-color:#444b86}
+.idea{display:flex;gap:10px;align-items:center;padding:9px 4px;border-bottom:1px solid var(--line)}
+.idea div{flex:1}
+.idea b{display:block;font-weight:600}
+.idea span{color:var(--muted);font-size:13px}
+.hint{color:var(--muted);font-size:13px;margin:6px 0}
+.res{border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:10px}
+#lb{width:min(900px,96vw);background:#000}
+#lb img{display:block;max-width:100%;max-height:78vh;margin:auto}
+#lb .df{justify-content:space-between}
+</style>
+<dialog id="dEdit"></dialog>
+<dialog id="dAdd"></dialog>
+<dialog id="dMore"></dialog>
+<dialog id="lb"></dialog>
+<input type="file" id="file" accept="image/*" multiple hidden>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/exifr@7.1.3/dist/lite.umd.js"></script>
+<script src="router.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
