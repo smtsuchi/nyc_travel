@@ -202,47 +202,75 @@ async function hydrateThumbs() {
   }
 }
 
+/* ================= themes ================= */
+// UI colours live in CSS (index.html, [data-theme]); the map's own colours live here.
+const THEMES = {
+  classic: { name: 'Classic', sub: 'Night purple and gold', chrome: '#0b0d1b', sw: ['#13162a', '#ffc94d', '#e3262f'],
+    map: { bg: '#161a2e', park: '#12271f', water: '#04050c', roads: ['#20243b', '#252a45', '#2b3050', '#323860'], bridge: '#3a4070', bld: ['#1b1e35', '#232848', '#2d3360', '#3d4580'], bldBaked: true, bldOpacity: .94,
+      label: '#8b91bd', halo: '#0b0d1b', light: '#c6caff', lightI: .28, other: '#8a8fb8', walk: '#ffc94d', glow: '#ffd36b', trail: '#ffe7a3', glowOp: .45, land: ['#171a30', '#10121f'], streets: '#2a2f4d', snow: 'rgba(255,255,255,.8)' } },
+  midnight: { name: 'Midnight', sub: 'Apple Maps at night', chrome: '#000000', sw: ['#1c1c1e', '#0a84ff', '#f5f5f7'],
+    map: { bg: '#1c1d21', park: '#1b2620', water: '#0d1624', roads: ['#25272c', '#2b2d33', '#34373e', '#41454e'], bridge: '#484d57', bld: ['#232428', '#2a2c31', '#33353b', '#40434a'], bldOpacity: .94,
+      label: '#8e8e93', halo: '#111214', light: '#ffffff', lightI: .22, other: '#5a5a60', walk: '#0a84ff', glow: '#0a84ff', trail: '#7cc0ff', glowOp: .4, land: ['#1c1d21', '#141518'], streets: '#2c2e34', snow: 'rgba(255,255,255,.75)' } },
+  daylight: { name: 'Daylight', sub: 'Google Maps, light', chrome: '#ffffff', sw: ['#ffffff', '#1a73e8', '#e8eaed'],
+    map: { bg: '#eef0f3', park: '#d4ecd8', water: '#a8cdf0', roads: ['#ffffff', '#ffffff', '#ffffff', '#fde9a6'], bridge: '#ffffff', bld: ['#e4e6ea', '#dcdfe3', '#d3d6db', '#c6cad0'], bldOpacity: .9,
+      label: '#5f6368', halo: '#ffffff', light: '#ffffff', lightI: .45, other: '#9aa0a6', walk: '#1a73e8', glow: '#8ab4f8', trail: '#1a73e8', glowOp: .35, land: ['#eef0f3', '#e3e6ea'], streets: '#ffffff', snow: 'rgba(120,140,170,.55)' } },
+  tempo: { name: 'Tempo', sub: 'Runner: black and orange', chrome: '#0a0a0a', sw: ['#121212', '#fc4c02', '#fafafa'],
+    map: { bg: '#121212', park: '#151a15', water: '#050505', roads: ['#1a1a1a', '#1f1f1f', '#272727', '#313131'], bridge: '#383838', bld: ['#161616', '#1c1c1c', '#242424', '#2e2e2e'], bldOpacity: .94,
+      label: '#5c5c5c', halo: '#0a0a0a', light: '#ffffff', lightI: .2, other: '#3d3d3d', walk: '#fc4c02', glow: '#fc4c02', trail: '#ff9a6b', glowOp: .45, land: ['#121212', '#0c0c0c'], streets: '#1f1f1f', snow: 'rgba(255,255,255,.7)' } },
+};
+const themeName = () => document.documentElement.getAttribute('data-theme') in THEMES ? document.documentElement.getAttribute('data-theme') : 'classic';
+const M = () => THEMES[themeName()].map;
+async function setTheme(name) {
+  if (!(name in THEMES) || name === themeName()) return;
+  document.documentElement.setAttribute('data-theme', name);
+  try { localStorage.setItem('nycxmas.theme', name); } catch (e) {}
+  document.querySelector('meta[name=theme-color]').setAttribute('content', THEMES[name].chrome);
+  if (map && !S.switching) { S.style = null; await switchStyle(prefStyle() === 'model' ? 'model' : 'real', true, true); }
+}
+
 /* ================= map ================= */
 // 'real' = OpenStreetMap buildings and streets from OpenFreeMap (no key).
 // 'model' = the bundled stylised city, used offline or if tiles fail.
 let CITY = null;
 const prefStyle = () => { try { return localStorage.getItem('nycxmas.style') || 'real'; } catch (e) { return 'real'; } };
 function realStyle() {
+  const P = M();
   const road = (cls, w0, w1, col) => ({ id: 'rd-' + cls.join('-'), type: 'line', source: 'omt', 'source-layer': 'transportation', filter: ['in', ['get', 'class'], ['literal', cls]], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': col, 'line-width': ['interpolate', ['exponential', 1.6], ['zoom'], 11, w0, 17, w1] } });
   return {
     version: 8,
     glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
     sources: { omt: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' } },
     layers: [
-      { id: 'bg', type: 'background', paint: { 'background-color': '#161a2e' } },
-      { id: 'park', type: 'fill', source: 'omt', 'source-layer': 'park', paint: { 'fill-color': '#12271f' } },
-      { id: 'grass', type: 'fill', source: 'omt', 'source-layer': 'landcover', filter: ['in', ['get', 'class'], ['literal', ['grass', 'wood']]], paint: { 'fill-color': '#12271f', 'fill-opacity': .8 } },
-      { id: 'water', type: 'fill', source: 'omt', 'source-layer': 'water', paint: { 'fill-color': '#04050c' } },
-      road(['service', 'track', 'path'], .2, 1.2, '#20243b'),
-      road(['minor'], .3, 4, '#252a45'),
-      road(['secondary', 'tertiary'], .5, 7, '#2b3050'),
-      road(['primary', 'trunk', 'motorway'], .7, 9, '#323860'),
-      { id: 'bridge', type: 'line', source: 'omt', 'source-layer': 'transportation', filter: ['==', ['get', 'brunnel'], 'bridge'], paint: { 'line-color': '#3a4070', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1, 17, 8] } },
+      { id: 'bg', type: 'background', paint: { 'background-color': P.bg } },
+      { id: 'park', type: 'fill', source: 'omt', 'source-layer': 'park', paint: { 'fill-color': P.park } },
+      { id: 'grass', type: 'fill', source: 'omt', 'source-layer': 'landcover', filter: ['in', ['get', 'class'], ['literal', ['grass', 'wood']]], paint: { 'fill-color': P.park, 'fill-opacity': .8 } },
+      { id: 'water', type: 'fill', source: 'omt', 'source-layer': 'water', paint: { 'fill-color': P.water } },
+      road(['service', 'track', 'path'], .2, 1.2, P.roads[0]),
+      road(['minor'], .3, 4, P.roads[1]),
+      road(['secondary', 'tertiary'], .5, 7, P.roads[2]),
+      road(['primary', 'trunk', 'motorway'], .7, 9, P.roads[3]),
+      { id: 'bridge', type: 'line', source: 'omt', 'source-layer': 'transportation', filter: ['==', ['get', 'brunnel'], 'bridge'], paint: { 'line-color': P.bridge, 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1, 17, 8] } },
     ],
   };
 }
 function addRealTop() {
+  const P = M();
   map.addLayer({ id: 'bld', type: 'fill-extrusion', source: 'omt', 'source-layer': 'building', minzoom: 12.5,
-    paint: { 'fill-extrusion-color': ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 10], 0, '#1b1e35', 60, '#232848', 180, '#2d3360', 350, '#3d4580'],
-      'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 10], 'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0], 'fill-extrusion-opacity': .94, 'fill-extrusion-vertical-gradient': true } });
+    paint: { 'fill-extrusion-color': ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 10], 0, P.bld[0], 60, P.bld[1], 180, P.bld[2], 350, P.bld[3]],
+      'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 10], 'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0], 'fill-extrusion-opacity': P.bldOpacity, 'fill-extrusion-vertical-gradient': true } });
   map.addLayer({ id: 'hood', type: 'symbol', source: 'omt', 'source-layer': 'place', minzoom: 11, maxzoom: 15.5, filter: ['in', ['get', 'class'], ['literal', ['suburb', 'neighbourhood', 'quarter']]],
     layout: { 'text-field': ['get', 'name:en'], 'text-font': ['Noto Sans Regular'], 'text-size': 12, 'text-transform': 'uppercase', 'text-letter-spacing': .08 },
-    paint: { 'text-color': '#8b91bd', 'text-halo-color': '#0b0d1b', 'text-halo-width': 1.4 } });
+    paint: { 'text-color': P.label, 'text-halo-color': P.halo, 'text-halo-width': 1.4 } });
 }
 async function initMap(mode) {
-  S.style = mode;
+  S.style = mode; const P = M();
   if (mode === 'model' && !CITY) CITY = await getJSON('data/city-model.json', 'the city model', .2);
   const attrib = mode === 'real'
     ? '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · Subway: MTA'
     : 'Subway: MTA static GTFS · Land: NYC Open Data, US Census · Buildings are a stylised model on the real street grid';
   map = new maplibregl.Map({
     container: 'map', attributionControl: false,
-    style: mode === 'real' ? realStyle() : { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#04050c' } }] },
+    style: mode === 'real' ? realStyle() : { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': P.water } }] },
     center: [-73.985, 40.748], zoom: 13.2, pitch: 55, bearing: 29, maxPitch: 75, antialias: true,
   });
   map.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: attrib }));
@@ -261,31 +289,31 @@ async function initMap(mode) {
   }
   map.on('load', () => {
     if (loaded) return; loaded = true;
-    map.setLight({ anchor: 'map', color: '#c6caff', intensity: 0.28, position: [1.4, 200, 35] });
+    map.setLight({ anchor: 'map', color: P.light, intensity: P.lightI, position: [1.4, 200, 35] });
     if (mode === 'model') {
       map.addSource('land', { type: 'geojson', data: CITY.land });
-      map.addLayer({ id: 'land', type: 'fill', source: 'land', paint: { 'fill-color': ['match', ['get', 'k'], 'nyc', '#171a30', '#10121f'] } });
+      map.addLayer({ id: 'land', type: 'fill', source: 'land', paint: { 'fill-color': ['match', ['get', 'k'], 'nyc', P.land[0], P.land[1]] } });
       map.addSource('parks', { type: 'geojson', data: BASE.parks });
-      map.addLayer({ id: 'parks', type: 'fill', source: 'parks', paint: { 'fill-color': '#122a22' } });
+      map.addLayer({ id: 'parks', type: 'fill', source: 'parks', paint: { 'fill-color': P.park } });
       map.addSource('streets', { type: 'geojson', data: CITY.streets });
-      map.addLayer({ id: 'streets', type: 'line', source: 'streets', paint: { 'line-color': '#2a2f4d', 'line-width': ['interpolate', ['linear'], ['zoom'], 12, .4, 16, 2.2] } });
+      map.addLayer({ id: 'streets', type: 'line', source: 'streets', paint: { 'line-color': P.streets, 'line-width': ['interpolate', ['linear'], ['zoom'], 12, .4, 16, 2.2] } });
     }
     const net = { type: 'FeatureCollection', features: Object.entries(SUB.shapes).map(([id, c]) => ({ type: 'Feature', properties: { c: (R.routes[SUB.shapeRoute[id]] || {}).color || '#888' }, geometry: { type: 'LineString', coordinates: c } })) };
     map.addSource('net', { type: 'geojson', data: net });
     map.addLayer({ id: 'net', type: 'line', source: 'net', paint: { 'line-color': ['get', 'c'], 'line-width': ['interpolate', ['linear'], ['zoom'], 11, .6, 16, 2.4], 'line-opacity': .28 } });
     map.addSource('other', { type: 'geojson', data: fc([]) });
-    map.addLayer({ id: 'other', type: 'line', source: 'other', paint: { 'line-color': '#8a8fb8', 'line-width': 1.6, 'line-opacity': .25, 'line-dasharray': [2, 2] } });
+    map.addLayer({ id: 'other', type: 'line', source: 'other', paint: { 'line-color': P.other, 'line-width': 1.6, 'line-opacity': .35, 'line-dasharray': [2, 2] } });
     map.addSource('legs', { type: 'geojson', data: fc([]) });
-    map.addLayer({ id: 'glow', type: 'line', source: 'legs', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'c'], 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 6, 16, 18], 'line-blur': 9, 'line-opacity': .45 } });
+    map.addLayer({ id: 'glow', type: 'line', source: 'legs', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'c'], 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 6, 16, 18], 'line-blur': 9, 'line-opacity': P.glowOp } });
     map.addLayer({ id: 'ride', type: 'line', source: 'legs', filter: ['!=', ['get', 'm'], 'walk'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'c'], 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2.5, 16, 6] } });
-    map.addLayer({ id: 'walkl', type: 'line', source: 'legs', filter: ['==', ['get', 'm'], 'walk'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffc94d', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2, 16, 4.5], 'line-dasharray': [1.2, 1.4] } });
+    map.addLayer({ id: 'walkl', type: 'line', source: 'legs', filter: ['==', ['get', 'm'], 'walk'], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': P.walk, 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2, 16, 4.5], 'line-dasharray': [1.2, 1.4] } });
     map.addSource('trail', { type: 'geojson', data: fc([]) });
-    map.addLayer({ id: 'trailg', type: 'line', source: 'trail', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffd36b', 'line-width': 16, 'line-blur': 10, 'line-opacity': .7 } });
-    map.addLayer({ id: 'trail', type: 'line', source: 'trail', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffe7a3', 'line-width': 5 } });
+    map.addLayer({ id: 'trailg', type: 'line', source: 'trail', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': P.glow, 'line-width': 16, 'line-blur': 10, 'line-opacity': .7 } });
+    map.addLayer({ id: 'trail', type: 'line', source: 'trail', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': P.trail, 'line-width': 5 } });
     if (mode === 'real') addRealTop();
     else {
       map.addSource('bld', { type: 'geojson', data: CITY.buildings });
-      map.addLayer({ id: 'bld', type: 'fill-extrusion', source: 'bld', paint: { 'fill-extrusion-color': ['get', 'c'], 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-base': ['coalesce', ['get', 'b'], 0], 'fill-extrusion-opacity': .93, 'fill-extrusion-vertical-gradient': true } });
+      map.addLayer({ id: 'bld', type: 'fill-extrusion', source: 'bld', paint: { 'fill-extrusion-color': P.bldBaked ? ['get', 'c'] : ['interpolate', ['linear'], ['get', 'h'], 0, P.bld[0], 60, P.bld[1], 180, P.bld[2], 350, P.bld[3]], 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-base': ['coalesce', ['get', 'b'], 0], 'fill-extrusion-opacity': P.bldOpacity, 'fill-extrusion-vertical-gradient': true } });
     }
     if ($('#b3d').getAttribute('aria-pressed') !== 'true') map.setLayoutProperty('bld', 'visibility', 'none');
     if ($('#bNet').getAttribute('aria-pressed') !== 'true') map.setLayoutProperty('net', 'visibility', 'none');
@@ -298,7 +326,7 @@ async function initMapSafe(mode) {
   try { await initMap(mode); }
   catch (e) { if (mode !== 'real') throw e; await initMap('model'); toast("Couldn't load the street map, so this is the built-in city model", 4000); }
 }
-async function switchStyle(mode, auto) {
+async function switchStyle(mode, auto, quiet) {
   if (S.switching || S.style === mode) return; S.switching = true;
   try { if (!auto) localStorage.setItem('nycxmas.style', mode); } catch (e) {}
   const cam = map ? { center: map.getCenter(), zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing() } : null;
@@ -309,10 +337,10 @@ async function switchStyle(mode, auto) {
   if (cam) map.jumpTo(cam);
   drawDay(); S.switching = false;
   $('#bStyle').setAttribute('aria-pressed', mode === 'real');
-  if (auto && S.style === 'model') toast("Couldn't load the street map, so this is the built-in city model", 4000);
+  if (auto && !quiet && S.style === 'model') toast("Couldn't load the street map, so this is the built-in city model", 4000);
 }
 const fc = f => ({ type: 'FeatureCollection', features: f });
-const legColor = l => l.mode === 'walk' ? '#ffc94d' : l.mode === 'taxi' ? '#f7d117' : (R.routes[l.route] || {}).color || '#ffc94d';
+const legColor = l => l.mode === 'walk' ? M().walk : l.mode === 'taxi' ? '#f7b500' : (R.routes[l.route] || {}).color || M().walk;
 function dayFeatures(d) {
   const f = [];
   for (const x of S.sched[d] || []) if (x.leg) for (const l of x.leg.legs) {
@@ -620,12 +648,15 @@ function moreDialog() {
   dlg.innerHTML = `<div class="dh"><h3>Trip settings</h3><button class="btn ghost" data-x>Close</button></div><div class="db">
     ${DAYS.map((d, i) => `<label for="t${i}">${d.short} title (shown in the video intro)</label><input id="t${i}" value="${esc(S.titles[i])}">`).join('')}
     <p class="hint">${S.mode === 'api' ? 'Your plan and photos sync through this site. Anyone with the link can view; changes need the passcode.' + (code() ? ' <button class="btn ghost" data-lock style="min-height:32px">Forget passcode on this device</button>' : '') : 'Saved in this browser only: the site\'s database is not configured.'}</p>
+    <label>Look</label><div class="themes">${Object.entries(THEMES).map(([k, t]) => `<button type="button" data-theme-pick="${k}" aria-pressed="${k === themeName()}"><i style="background:linear-gradient(135deg,${t.sw[0]} 0 50%,${t.sw[1]} 50% 75%,${t.sw[2]} 75%)"></i><div><b>${t.name}</b><span>${t.sub}</span></div></button>`).join('')}</div>
+    <p class="hint">Applies on this device. Share a look with a link like <b>?theme=midnight</b>.</p>
     <label>Backup</label><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-copy>Copy plan as JSON</button><button class="btn" data-imp>Import JSON</button><button class="btn" data-reset>Reload the original plan</button></div>
     <textarea id="mJ" style="margin-top:10px;display:none" placeholder="Paste plan JSON here"></textarea>
     <p class="hint">Live subway status: <a href="https://www.mta.info" target="_blank" rel="noopener" style="color:var(--gold)">mta.info</a>. Planned routes use the MTA's timetable for Dec 20 to 22, 2026; live alerts and next-train times come from the MTA's realtime feeds.</p>
     </div><div class="df"><button class="btn gold" data-save>Save titles</button></div>`;
   dlg.querySelector('[data-x]').onclick = () => dlg.close();
   dlg.querySelector('[data-save]').onclick = async () => { S.titles = DAYS.map((_, i) => $('#t' + i, dlg).value.trim() || DAYS[i].title); local.write(); if (S.mode === 'api') { try { await api('PUT', 'meta', { key: 'titles', value: S.titles }); } catch (e) { toast('Not saved: ' + e.message); } } render(); dlg.close(); };
+  dlg.querySelectorAll('[data-theme-pick]').forEach(b => b.onclick = async () => { dlg.querySelectorAll('[data-theme-pick]').forEach(x => x.setAttribute('aria-pressed', x === b)); await setTheme(b.dataset.themePick); });
   const lock = dlg.querySelector('[data-lock]'); if (lock) lock.onclick = () => { try { localStorage.removeItem(CODE); } catch (e) {} lock.remove(); toast('Passcode forgotten on this device'); };
   dlg.querySelector('[data-copy]').onclick = async () => { try { await navigator.clipboard.writeText(JSON.stringify({ stops: S.stops }, null, 1)); toast('Plan copied'); } catch (e) { const t = $('#mJ', dlg); t.style.display = 'block'; t.value = JSON.stringify({ stops: S.stops }); t.select(); toast('Select and copy the text'); } };
   dlg.querySelector('[data-imp]').onclick = async () => { const t = $('#mJ', dlg); if (t.style.display !== 'block') { t.style.display = 'block'; t.focus(); return; }
@@ -668,7 +699,7 @@ function recOverlay() {
 function showCard(x, i) {
   const s = x.s; const ph = S.photos.filter(p => p.stopId === s.id); const cov = ph.find(p => p.id === s.cover) || ph[0];
   const c = $('#rC');
-  c.innerHTML = `<div class="pic" style="${cov ? `background-image:url('${esc(photoURL(cov)).replace(/'/g, '%27')}')` : `background:linear-gradient(160deg,#2a1d55,#120e2a 60%,#3a0f18)`}"><small>${fmt(x.start).toUpperCase()}</small>${cov ? '' : icon(s.kind)}</div>
+  c.innerHTML = `<div class="pic" style="${cov ? `background-image:url('${esc(photoURL(cov)).replace(/'/g, '%27')}')` : `background:var(--card-art)`}"><small>${fmt(x.start).toUpperCase()}</small>${cov ? '' : icon(s.kind)}</div>
    <div class="tx"><b><i>${i + 1}</i>${esc(s.name)}</b><p>${esc(s.sub)}</p>${s.tip ? `<div class="g"><small>GOOD TO KNOW</small>${esc(s.tip)}</div>` : ''}</div>`;
   c.classList.add('on');
 }
@@ -679,7 +710,7 @@ function routeOnTop(on) {
   if (!map || !map.getLayer('bld')) return;
   for (const id of ROUTE_LAYERS) if (map.getLayer(id)) on ? map.moveLayer(id) : map.moveLayer(id, 'bld');
   if (on && map.getLayer('hood')) map.moveLayer('hood');
-  map.setPaintProperty('bld', 'fill-extrusion-opacity', on ? .6 : S.style === 'real' ? .94 : .93);
+  map.setPaintProperty('bld', 'fill-extrusion-opacity', on ? .6 : M().bldOpacity);
 }
 function startRecord() {
   document.body.classList.add('rec'); recOverlay(); map.resize(); snow.start(); routeOnTop(true);
@@ -745,7 +776,7 @@ const snow = {
       const box = c.parentElement, w = Math.round(box.clientWidth * devicePixelRatio), h = Math.round(box.clientHeight * devicePixelRatio);
       if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } else ctx.clearRect(0, 0, w, h);
       if (this.flakes.length < 140) this.flakes.push({ x: Math.random() * w, y: -10, r: (Math.random() * 2 + .6) * devicePixelRatio, v: Math.random() * .8 + .4, s: Math.random() * 6 });
-      ctx.fillStyle = 'rgba(255,255,255,.8)';
+      ctx.fillStyle = M().snow;
       for (const f of this.flakes) { f.y += f.v * devicePixelRatio; f.s += .01; f.x += Math.sin(f.s) * .3; if (f.y > h) { f.y = -5; f.x = Math.random() * w; } ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 7); ctx.fill(); }
       requestAnimationFrame(loop); };
     loop(); },
@@ -801,6 +832,8 @@ addEventListener('keydown', e => {
 });
 
 /* ================= boot ================= */
+try { const q = new URLSearchParams(location.search).get('theme'); if (q in THEMES) localStorage.setItem('nycxmas.theme', q); } catch (e) {}
+document.querySelector('meta[name=theme-color]').setAttribute('content', THEMES[themeName()].chrome);
 (async () => {
   try {
     BASE = await getJSON('data/base-core.json', 'the map', 0);
