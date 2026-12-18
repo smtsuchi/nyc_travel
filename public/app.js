@@ -359,16 +359,20 @@ function drawPhotos() {
   }
 }
 function boundsOf(coords) { const b = new maplibregl.LngLatBounds(); coords.forEach(c => b.extend(c)); return b; }
+// on phones the itinerary is a bottom sheet over the map; keep the route above it
+const narrow = () => innerWidth < 760;
+const sheetH = () => narrow() && !document.body.classList.contains('rec') ? $('#side').getBoundingClientRect().height : 0;
 function overview() {
   const sc = S.sched[S.day] || []; if (!sc.length) return;
   const pts = sc.map(x => [x.s.lng, x.s.lat]); for (const x of sc) if (x.leg) for (const l of x.leg.legs) if (l.path) pts.push(...l.path);
-  const narrow = innerWidth < 760;
-  map.fitBounds(boundsOf(pts), { padding: narrow ? { top: 60, bottom: innerHeight * .48, left: 30, right: 60 } : 70, pitch: 45, bearing: 29, duration: 1200, maxZoom: 15.5 });
+  const sh = sheetH(), pad = narrow() ? { top: 30, bottom: sh + 20, left: 24, right: 64 } : 70;
+  if (narrow() && map.getContainer().clientHeight - pad.top - pad.bottom < 120) pad.bottom = Math.max(20, map.getContainer().clientHeight - pad.top - 120);
+  map.fitBounds(boundsOf(pts), { padding: pad, pitch: 45, bearing: 29, duration: 1200, maxZoom: 15.5 });
 }
 function select(id, fly) {
   S.sel = id; const s = S.stops.find(x => x.id === id); render();
   const el = document.querySelector(`.stop[data-id="${CSS.escape(id)}"]`); if (el) el.scrollIntoView({ block: 'nearest' });
-  if (fly && s) map.flyTo({ center: [s.lng, s.lat], zoom: 16.3, pitch: 62, duration: 1100, padding: innerWidth < 760 ? { bottom: innerHeight * .45 } : 0 });
+  if (fly && s) map.flyTo({ center: [s.lng, s.lat], zoom: 16.3, pitch: 62, duration: 1100, padding: narrow() ? { bottom: Math.min(sheetH(), map.getContainer().clientHeight - 140) } : 0 });
 }
 
 
@@ -682,7 +686,7 @@ function startRecord() {
   const sc = S.sched[S.day]; if (sc.length) map.jumpTo({ center: [sc[0].s.lng, sc[0].s.lat], zoom: 14.2, pitch: 60, bearing: 29 });
   PB.armed = true;
 }
-function stopRecord() { stopPlay(); routeOnTop(false); document.body.classList.remove('rec', 'r916', 'clean'); setTimeout(() => { map.resize(); drawDay(true); }, 50); snow.stop(); }
+function stopRecord() { stopPlay(); routeOnTop(false); document.body.classList.remove('rec', 'r916', 'clean', 'peek'); setTimeout(() => { map.resize(); drawDay(true); }, 50); snow.stop(); }
 function stopPlay() { map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); PB.on = false; cancelAnimationFrame(PB.raf); $('#rPlay').textContent = 'Play'; map.getSource('trail').setData(fc([])); markers.forEach(m => m.getElement().style.display = ''); }
 function play() {
   if (PB.on) { stopPlay(); return; }
@@ -767,12 +771,30 @@ $('#bOverview').onclick = overview;
 $('#bStyle').onclick = () => switchStyle(S.style === 'real' ? 'model' : 'real');
 $('#b3d').onclick = e => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', on); map.setLayoutProperty('bld', 'visibility', on ? 'visible' : 'none'); map.easeTo({ pitch: on ? 55 : 0, duration: 600 }); };
 $('#bNet').onclick = e => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', on); map.setLayoutProperty('net', 'visibility', on ? 'visible' : 'none'); };
-$('#grab').onclick = () => $('#side').classList.toggle('big');
+{
+  const side = $('#side'), states = ['peek', '', 'big'];
+  const cur = () => side.classList.contains('big') ? 2 : side.classList.contains('peek') ? 0 : 1;
+  const setState = i => { side.classList.remove('peek', 'big'); if (states[i]) side.classList.add(states[i]); $('#grab').setAttribute('aria-label', i === 2 ? 'Shrink itinerary' : 'Expand itinerary'); };
+  let drag = null;
+  const down = e => { if (!narrow() || (e.target.closest('button') && e.target.id !== 'grab')) return; drag = { y: e.clientY, h: side.getBoundingClientRect().height, moved: false, id: e.pointerId }; };
+  const move = e => { if (!drag || e.pointerId !== drag.id) return; const dy = e.clientY - drag.y; if (!drag.moved && Math.abs(dy) < 6) return;
+    if (!drag.moved) { drag.moved = true; side.classList.add('drag'); try { e.target.setPointerCapture(e.pointerId); } catch (er) {} }
+    side.style.height = Math.max(90, Math.min(innerHeight * .9, drag.h - dy)) + 'px'; };
+  const up = e => { if (!drag || e.pointerId !== drag.id) return; const d = drag; drag = null; side.classList.remove('drag');
+    if (!d.moved) { if (e.target.closest('#grab')) setState(cur() === 2 ? 1 : cur() + 1); return; }
+    const dy = e.clientY - d.y; side.style.height = ''; setState(Math.max(0, Math.min(2, cur() + (dy < -40 ? 1 : dy > 40 ? -1 : 0)))); };
+  for (const el of [$('#grab'), side.querySelector('.sum')]) { el.addEventListener('pointerdown', down); el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); }
+}
 $('#rPlay').onclick = play;
 $('#rExit').onclick = stopRecord;
 $('#r916').onclick = e => { const on = !document.body.classList.contains('r916'); document.body.classList.toggle('r916', on); e.currentTarget.setAttribute('aria-pressed', on); setTimeout(() => map.resize(), 30); };
 $('#rSnow').onclick = e => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', on); on ? snow.start() : snow.stop(); };
-$('#rClean').onclick = e => { document.body.classList.add('clean'); toast('Buttons hidden. Hover the top right corner to bring them back; Space plays, Esc exits.', 3500); };
+const touch = matchMedia('(hover: none)').matches;
+$('#rClean').onclick = e => { document.body.classList.add('clean'); toast(touch ? 'Buttons hidden. Tap the screen to bring them back for a few seconds.' : 'Buttons hidden. Hover the top right corner to bring them back; Space plays, Esc exits.', 3500); };
+addEventListener('pointerdown', e => {
+  if (!touch || !document.body.classList.contains('clean') || e.target.closest('#rctl')) return;
+  document.body.classList.add('peek'); clearTimeout(PB.peek); PB.peek = setTimeout(() => document.body.classList.remove('peek'), 3500);
+});
 addEventListener('keydown', e => {
   if (!document.body.classList.contains('rec')) return;
   if (e.key === ' ') { e.preventDefault(); play(); } if (e.key === 'Escape') stopRecord();

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>NYC at Christmas</title>
 <meta name="claude:search" content="An interactive three-day New York City Christmas trip planner with a dark 3D night map of Manhattan, a numbered stop-by-stop itinerary and subway, walking and ferry routes drawn in line colours. People add or reorder stops, recalculate routes, pin their own photos to each stop and play the day back as a flyover for screen recording, like a travel reel or a route-animation video.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -95,16 +95,33 @@ aside{border-right:1px solid var(--line);background:var(--panel);display:flex;fl
 .foot{font-size:11.5px;color:var(--muted);padding:10px 4px}
 @media (max-width:760px){
   #app{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}
-  header{padding:8px 10px;gap:8px}
-  .brand b{font-size:18px}.brand small{display:none}
-  .hact .btn{padding:0 11px;min-height:40px}.hact .btn span{display:none}
-  .brand{order:1}.hsp{order:2}.hact{order:3}.days{order:4;width:100%;justify-content:space-between}.days button{flex:1}
-  aside{position:fixed;left:0;right:0;bottom:0;height:46vh;z-index:5;border:0;border-top:1px solid var(--line);border-radius:18px 18px 0 0;transition:height .25s}
-  aside.big{height:82vh}
-  .grab{display:block!important}
+  /* two rows: brand + buttons, then the day pills */
+  header{display:grid;grid-template-columns:minmax(0,1fr) auto;padding:8px 10px;gap:8px 8px;padding-top:max(8px,env(safe-area-inset-top))}
+  .brand{margin:0;grid-row:1;grid-column:1;align-self:center}.hact{grid-row:1;grid-column:2}.days{grid-row:2}
+  .brand b{font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.brand small{display:none}
+  .hsp{display:none}
+  .hact{flex-wrap:nowrap;gap:6px}
+  .hact .btn{padding:0;width:40px;min-height:40px;justify-content:center}.hact .btn span{display:none}
+  .days{grid-column:1/-1;justify-content:space-between}.days button{flex:1;min-height:34px}
+  /* the itinerary is a bottom sheet: peek, half, full (drag the handle or tap it) */
+  aside{position:fixed;left:0;right:0;bottom:0;height:44dvh;z-index:5;border:0;border-top:1px solid var(--line);border-radius:18px 18px 0 0;transition:height .25s;box-shadow:0 -10px 30px rgba(0,0,0,.45)}
+  aside.big{height:84dvh}
+  aside.peek{height:calc(112px + env(safe-area-inset-bottom))}
+  aside.drag{transition:none}
+  .grab{display:block!important;touch-action:none}
+  .sum{padding:2px 14px 10px;touch-action:none}
+  .sum h2{font-size:18px;margin:0 0 2px}
+  .sum .when{font-size:12px}
+  .stats{margin-top:8px;gap:5px}
+  .stats div{padding:4px 7px;border-radius:8px}
+  .stats b{font-size:15px}.stats span{font-size:10.5px}
+  #list{padding-bottom:calc(30px + env(safe-area-inset-bottom))}
 }
-.grab{display:none;width:100%;height:22px;border:0;background:transparent}
-.grab::before{content:"";display:block;margin:8px auto 0;width:44px;height:5px;border-radius:9px;background:#3a3f6a}
+.grab{display:none;width:100%;height:26px;border:0;background:transparent}
+.grab::before{content:"";display:block;margin:9px auto 0;width:44px;height:5px;border-radius:9px;background:#4a5084}
+@media (max-width:380px){.brand b{font-size:16px}.hact{gap:4px}.hact .btn{width:38px}}
+/* no hover on touch screens: keep the edit button visible */
+@media (hover:none){.edit{opacity:.75}}
 </style>
 <aside id="side">
   <button class="grab" id="grab" aria-label="Expand itinerary"></button>
@@ -194,10 +211,24 @@ body.rec #rec{display:block}
 .rmode{position:absolute;right:5%;bottom:7%;display:flex;gap:6px;align-items:center;font:600 13px Inter;background:rgba(10,12,26,.75);padding:6px 10px;border-radius:999px;border:1px solid #333a6a}
 .rprog{position:absolute;left:5%;right:5%;bottom:4%;height:4px;background:rgba(255,255,255,.18);border-radius:4px;overflow:hidden}
 .rprog i{display:block;height:100%;width:0;background:var(--gold)}
-.rctl{position:fixed;right:14px;top:14px;z-index:20;display:none;gap:8px;pointer-events:auto}
+.rctl{position:fixed;left:14px;right:14px;top:max(14px,env(safe-area-inset-top));z-index:20;display:none;gap:8px;pointer-events:auto;justify-content:flex-end;flex-wrap:wrap;transition:opacity .2s}
 body.rec .rctl{display:flex}
 body.rec.clean .rctl{opacity:0}
 body.rec.clean .rctl:hover{opacity:1}
+/* touch: hidden buttons can't be pressed by accident; a tap on the screen shows them for a few seconds */
+@media (hover:none){body.rec.clean .rctl{pointer-events:none}body.rec.clean.peek .rctl{opacity:1;pointer-events:auto}}
+@media (max-width:760px){
+  #r916{display:none} /* a phone screen is already portrait */
+  .rctl .btn{padding:0 12px}
+  .rtitle{top:calc(max(14px,env(safe-area-inset-top)) + 54px)}
+  .rtitle b{font-size:clamp(24px,8vw,40px)}
+  .rcard{width:min(52%,260px);top:calc(max(14px,env(safe-area-inset-top)) + 54px)}
+  .rcard .pic{aspect-ratio:1/1}
+  .rcard .tx b{font-size:14px}.rcard .tx p{font-size:11.5px}.rcard .tx .g{font-size:11px}
+  .rkm{bottom:calc(12% + env(safe-area-inset-bottom))}
+  .rmode{bottom:calc(12% + env(safe-area-inset-bottom))}
+  .rprog{bottom:calc(9.5% + env(safe-area-inset-bottom))}
+}
 </style>
 <div class="rctl" id="rctl">
   <button class="btn" id="rPlay">Play</button>
@@ -230,6 +261,7 @@ textarea{min-height:80px;resize:vertical}
 #lb{width:min(900px,96vw);background:#000}
 #lb img{display:block;max-width:100%;max-height:78vh;margin:auto}
 #lb .df{justify-content:space-between}
+#lb .df>span:last-child{flex-wrap:wrap;justify-content:flex-end}
 </style>
 <dialog id="dEdit"></dialog>
 <dialog id="dAdd"></dialog>
